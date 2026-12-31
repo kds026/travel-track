@@ -20,7 +20,7 @@ const reel = () => { const s = shown(); return s.length ? s : DEMO; };
 function size() { if (busy) return; const r = +$('ratio').value, w = Math.min($('cv').parentNode.clientWidth, innerHeight * .68 / r), px = Math.min(1080, Math.round(w * Math.min(devicePixelRatio || 1, 3) / 2) * 2); cv.style.width = w + 'px'; cv.style.height = w * r + 'px'; const h = Math.round(px * r / 2) * 2; if (cv.width !== px || cv.height !== h) { cv.width = px; cv.height = h; } dirty = true; }
 const rs = new ResizeObserver(size); rs.observe(cv.parentNode); addEventListener('resize', size);
 function frame(t) {
-  requestAnimationFrame(frame); if (busy || document.hidden || $('dlg').open || $('out').open || $('rec').open) { last = t; return; }
+  requestAnimationFrame(frame); if (busy || document.hidden || $('dlg').open || $('out').open || $('rec').open || $('pho').open) { last = t; return; }
   if (film) { const s = (t - t0) / 1000; if (s >= film.length) stop(); else film.draw(cx, s); last = t; return; }
   if (!idle || (!spin && !dirty && !drag) || t - last < 30) return; if (spin && !drag) lng += Math.min(60, t - last) * .006; last = t; dirty = false; idle.draw(cx, lat, lng);
 }
@@ -60,7 +60,7 @@ function fail() { msg('저장하지 못했습니다. 아이폰 저장 공간을 
 const good = s => s && typeof s.d === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.d) && Number.isFinite(s.la) && Number.isFinite(s.ln) && s.n;
 async function connect() {
   const slow = setTimeout(() => msg('기록을 불러오는 데 시간이 걸리고 있습니다. 인터넷 연결을 확인해 주세요.'), 10000);
-  const on = L => { clearTimeout(slow); const first = !live; all = L.filter(good); live = true; $('add').disabled = false; msg(''); paint(first); };
+  const on = L => { clearTimeout(slow); const first = !live; all = L.filter(good); live = true; $('add').disabled = $('ph').disabled = false; msg(''); paint(first); };
   try { db = await self.claude?.use('db') || null; } catch { db = null; }
   if (!db) { let L = []; try { L = JSON.parse(mem.get('trip-stops')) || []; } catch { } return on(L); }
   db.collection('stops').onSnapshot(q => { if (!q.docs.length && q.metadata?.fromCache) return; on(q.docs.map(d => ({ ...d.data(), id: d.id }))); }, () => { clearTimeout(slow); msg('기록을 불러오지 못했습니다. 페이지를 새로 열어 주세요.'); });
@@ -87,12 +87,14 @@ $('csv').onclick = async () => {
 // ---------- 입력
 $('modes').innerHTML = Object.entries(MODES).map(([k, v]) => `<label>${ico(k)}${v[0]}<input type="radio" name="m" id="m-${k}" value="${k}"></label>`).join('');
 const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase().replace(/[\s.,'’-]/g, '');
-function search() {
-  const q = norm($('q').value); if (!q) return recent(); const hit = [];
-  if (!places.length) { $('hits').innerHTML = '<p>도시 목록을 불러오는 중…</p>'; return; }
+function match(t) {
+  const q = norm(t), hit = []; if (!q) return [];
   for (const p of places) { const r = p.k.startsWith(q) || p.e.startsWith(q) ? 0 : p.k.includes(q) ? 1 : p.c.startsWith(q) ? 2 : p.e.includes(q) && q.length > 2 ? 3 : -1; if (r >= 0) hit.push([(p.k === q || p.e === q) ? -1 : r, p]); }
-  hit.sort((a, b) => a[0] - b[0]); list(hit.slice(0, 30).map(h => h[1]));
-  if (!hit.length) $('hits').innerHTML = '<p>찾는 곳이 없습니다. 영어 이름으로 찾거나, 가까운 도시를 고른 뒤 표시 이름을 바꿔 주세요.</p>';
+  return hit.sort((a, b) => a[0] - b[0]).slice(0, 30).map(h => h[1]);
+}
+function search() {
+  if (!norm($('q').value)) return recent(); if (!places.length) { $('hits').innerHTML = '<p>도시 목록을 불러오는 중…</p>'; return; }
+  const L = match($('q').value); list(L); if (!L.length) $('hits').innerHTML = '<p>찾는 곳이 없습니다. 영어 이름으로 찾거나, 가까운 도시를 고른 뒤 표시 이름을 바꿔 주세요.</p>';
 }
 let pool = [], from = null, slot = 'to', auto = true;
 const upto = (d, y) => all.filter(s => s.d <= d && (!y || s.d.slice(0, 4) === d.slice(0, 4))).sort(bySeq).pop();
@@ -141,6 +143,39 @@ $('form').onsubmit = async e => {
   $('dlg').close(); msg(''); const done = put(s); if (bd) put({ id: Date.now().toString(36) + 'b' + Math.random().toString(36).slice(2, 7), ...hm, d: bd, o: Math.max(0, ...all.filter(x => x.d === bd).map(x => x.o)) + 1, m: s.m, memo: '', j: false }); if (year !== 'all') year = d.slice(0, 4); paint(true); if (await done !== false) toast('저장했습니다');
 };
 $('del').onclick = () => { const b = $('del'); if (!b.dataset.a) { b.dataset.a = 1; b.textContent = '한 번 더 누르면 삭제됩니다'; return; } drop(edit.id); $('dlg').close(); paint(true); };
+
+// ---------- 사진으로 만들기
+let home = null, shots = [], found = [], hp = [];
+const homeSet = c => { home = { n: c.n, cc: c.cc, la: c.la, ln: c.ln }; mem.set('trip-home', JSON.stringify(home)); $('hb').lastChild.textContent = `${Globe.flag(home.cc)} ${home.n}`; };
+$('ph').onclick = () => { stop(); if (!home) { let h = null; try { h = JSON.parse(mem.get('trip-home')); } catch { } homeSet(h && Number.isFinite(h.la) && h.n ? h : [...all].sort(bySeq)[0] || DEMO[0]); } shots = []; found = []; $('pl').innerHTML = ''; $('ps').hidden = true; $('hf').hidden = true; $('pk').disabled = false; $('pk').textContent = '사진 고르기'; $('pt').textContent = '도시마다 사진 한두 장이면 충분합니다. 사진 속 위치와 날짜만 읽고, 사진은 어디로도 보내지 않습니다.'; $('pho').showModal(); };
+$('px').onclick = () => $('pho').close();
+$('hb').onclick = () => { $('hf').hidden = !$('hf').hidden; if (!$('hf').hidden) { $('hq').value = ''; $('hh').innerHTML = ''; $('hq').focus(); } };
+$('hq').oninput = () => { hp = match($('hq').value).slice(0, 12); $('hh').innerHTML = hp.map((p, i) => `<button type="button" data-h="${i}">${Globe.flag(p.cc)} ${esc(p.n)} <span>${esc(cname(p.cc))}</span></button>`).join(''); };
+$('hh').onclick = e => { const p = hp[e.target.closest('[data-h]')?.dataset.h]; if (!p) return; homeSet(p); $('hf').hidden = true; if (shots.length) build(); };
+$('pk').onclick = () => $('pf').click();
+$('pf').onchange = async () => {
+  const F = [...$('pf').files]; if (!F.length) return; $('pk').disabled = true; $('ps').hidden = true;
+  const { out, miss } = await Photos.read(F, n => { $('pt').textContent = `사진 ${F.length}장 중 ${n}장 읽는 중…`; }); $('pf').value = ''; await list0;
+  const had = new Set(shots.map(s => s.d + s.t + s.la)); shots.push(...out.filter(s => !had.has(s.d + s.t + s.la))); $('pk').disabled = false; $('pk').textContent = '사진 더 고르기';
+  const no = miss.place + miss.date; build(no ? ` ${no}장은 위치나 날짜가 없어 뺐습니다.` : '', !out.length);
+};
+function build(extra = '', none) {
+  found = Photos.trips(shots, home, places).map(t => ({ ...t, dup: all.some(s => s.d >= t.d && s.d <= t.ret) })).map(t => ({ ...t, on: !t.dup })).reverse();
+  $('pt').textContent = none && !shots.length ? '고른 사진에 위치 정보가 없습니다. 사진 고르는 화면의 “옵션”에서 “위치”가 켜져 있는지 확인하고 다시 골라 주세요. 스크린샷이나 메신저로 받은 사진에는 위치가 없습니다.' : found.length ? `여행 ${found.length}개를 찾았습니다. 저장할 여행을 확인하세요. 이동 방법은 거리로 짐작한 것이라 저장한 뒤 바꿀 수 있습니다.${extra}` : `집(${home.n}) 근처에서 찍은 사진만 있습니다. 집 도시가 맞는지 확인해 주세요.${extra}`; cards();
+}
+const kd = d => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
+function cards() {
+  $('pl').innerHTML = found.map((t, i) => `<section><label><input type="checkbox" id="t${i}" data-t="${i}" ${t.on ? 'checked' : ''}><span>${esc(t.d.slice(0, 4))}년 ${kd(t.d)} ~ ${t.ret.slice(0, 4) !== t.d.slice(0, 4) ? t.ret.slice(0, 4) + '년 ' : ''}${kd(t.ret)}<small>${t.dup ? '이 기간에 이미 기록이 있습니다' : `사진 ${t.v.reduce((n, v) => n + v.k, 0)}장`}</small></span></label><div class="ch"><span>${esc(home.n)} →</span>${t.v.map((v, k) => `<button type="button" data-c="${i}-${k}" aria-label="${esc(v.n)} 빼기">${Globe.flag(v.cc)} ${esc(v.n)}</button>`).join('')}<span>→ ${esc(home.n)}</span></div></section>`).join('');
+  const n = found.filter(t => t.on).length; $('ps').hidden = !found.length; $('ps').disabled = !n; $('ps').textContent = n ? `여행 ${n}개 저장` : '저장할 여행을 고르세요';
+}
+$('pl').onchange = e => { const t = found[e.target.dataset.t]; if (t) { t.on = e.target.checked; cards(); } };
+$('pl').onclick = e => { const c = e.target.closest('[data-c]')?.dataset.c; if (!c) return; const [i, k] = c.split('-').map(Number), t = found[i]; t.v.splice(k, 1); t.v = t.v.filter((v, q) => !q || Globe.km(t.v[q - 1], v) >= 2); if (!t.v.length) found.splice(i, 1); else t.d = t.v[0].d; cards(); };
+$('ps').onclick = async () => {
+  $('ps').disabled = true; const jobs = [], L = found.filter(t => t.on).sort((a, b) => (a.d < b.d ? -1 : 1)); let q = 0;
+  const add = (c, d, m, j) => jobs.push(put({ id: Date.now().toString(36) + 'p' + (q++).toString(36) + Math.random().toString(36).slice(2, 6), n: c.n, cc: c.cc, la: c.la, ln: c.ln, d, o: Math.max(0, ...all.filter(s => s.d === d).map(s => s.o)) + 1, m, memo: '', j: !!j }));
+  for (const t of L) { const p = upto(t.d, true); if (!p || Globe.km(p, home) >= 2) add(home, t.d, 'plane', true); let a = home; for (const v of t.v) { add(v, v.d, Photos.mode(a, v)); a = v; } add(home, t.ret, Photos.mode(a, home)); }
+  const ok = (await Promise.all(jobs)).every(r => r !== false); $('pho').close(); year = L[L.length - 1].d.slice(0, 4); paint(true); if (ok) toast(`여행 ${L.length}개를 저장했습니다`);
+};
 
 // ---------- 영상
 let cancel = false, blob = null, url = '';
@@ -191,7 +226,7 @@ const hot = self.claude?.hot; hot?.snapshot?.(() => ({ y: year, f: $('dlg').open
 const back = d => { if (d?.y) go(d.y); if (d?.f) { const s = d.f; open(null, s); if (s.id) edit = { id: s.id, d: null }; } };
 let full = Promise.resolve();
 size(); paint(true); requestAnimationFrame(frame); connect();
-const list0 = fetch('places.json').then(r => r.json()).then(j => { C = j.countries; places = j.places.map(([k, en, cc, la, ln]) => ({ n: k || en, en, cc, la, ln, k: norm(k), e: norm(en), c: norm(cname(cc)) })); paint(); if ($('dlg').open && $('q').value) search(); }).catch(() => msg('도시 목록을 불러오지 못했습니다. 페이지를 새로 열어 주세요.'));
+const list0 = fetch('places.json').then(r => r.json()).then(j => { C = j.countries; places = j.places.map(([k, en, cc, la, ln, pop]) => ({ n: k || en, en, cc, la, ln, pop, k: norm(k), e: norm(en), c: norm(cname(cc)) })); paint(); if ($('dlg').open && $('q').value) search(); }).catch(() => msg('도시 목록을 불러오지 못했습니다. 페이지를 새로 열어 주세요.'));
 Globe.load().then(r => { dirty = true; full = Promise.all([r.full, list0]).then(() => { dirty = true; }); }).catch(() => { $('cap').textContent = '이 기기에서는 지구본을 표시할 수 없습니다.'; });
 hot?.ready ? hot.ready(back) : back(hot?.data);
 }
