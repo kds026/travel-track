@@ -93,6 +93,9 @@ dialog input{width:100%;height:50px;border-radius:12px;border:1px solid var(--ln
 #od{display:flex;align-items:center;gap:8px}#od button{flex:1;text-align:left;background:var(--bg);border:2px solid var(--ln);border-radius:14px;padding:10px 12px;min-height:72px}
 #od button[aria-pressed=true]{border-color:var(--rt)}#od button:disabled{opacity:1;border-color:transparent}#od small{display:block;font-size:13px;color:var(--mut)}#od b{font-size:17px;line-height:1.3;overflow-wrap:anywhere}#od .no b{color:var(--mut);font-weight:500}#arr{flex:none;color:var(--rt)}
 #list li.g::before{display:none}#list li.g span{grid-column:2}
+#mr{display:grid;gap:10px}#mr:empty{display:none}#mr section{background:var(--bg);border-radius:14px;padding:6px 6px 12px 14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) ;gap:4px 8px;align-items:center}#mr header{grid-column:1/-1;font-weight:700;font-size:17px}#mr header button{color:var(--mut);font-weight:500;font-size:15px;padding:0 10px}
+#mr input,#mr select{width:100%;height:46px;margin:0;border-radius:12px;border:1px solid var(--ln);background:var(--pn);padding:0 10px;font-size:16px}#mr section>:last-child{margin-right:8px;width:calc(100% - 8px)}
+#mb{border:2px dashed var(--ln);border-radius:14px;font-weight:600;min-height:52px}
 #hits{display:grid;max-height:38dvh;overflow:auto}
 #hh{display:grid;max-height:30dvh;overflow:auto}#hh button{text-align:left;padding:8px 4px;border-bottom:1px solid var(--ln)}#hh span{color:var(--mut);font-size:14px}
 #hits button{text-align:left;padding:8px 4px;border-bottom:1px solid var(--ln)}#hits span{color:var(--mut);font-size:14px}
@@ -116,9 +119,10 @@ summary{color:var(--mut);font-size:15px;min-height:44px;display:flex;align-items
 <div id="rest" style="display:grid;gap:14px">
 <label>영상에 표시할 도착지 이름<input id="nm" maxlength="40" autocomplete="off"></label>
 <label>도착한 날<input id="dt" type="date"></label>
-<label id="bl"><span></span><input id="bt" type="date"></label>
 <fieldset id="mf"><legend>이동 방법</legend><div class="mode" id="modes"></div></fieldset>
 <label>한 줄 메모 (선택, 영상에 자막으로 나옵니다)<input id="mm" maxlength="60" autocomplete="off"></label>
+<div id="mr"></div><button type="button" id="mb">+ 이어서 간 도시 추가</button>
+<label id="bl"><span></span><input id="bt" type="date"></label>
 <details><summary>위치 좌표 직접 고치기</summary><div class="two"><label>위도<input id="la" inputmode="text" autocomplete="off"></label><label>경도<input id="ln" inputmode="text" autocomplete="off"></label></div></details>
 </div>
 <p id="ferr" role="alert" hidden></p>
