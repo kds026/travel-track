@@ -141,15 +141,16 @@ o=vec4(mix(bg+vec3(.18,.42,.85)*halo,k,a),1.);}`;
   function route(stops) {
     const S = []; for (const t of stops) { const L = S[S.length - 1]; if (L && km(L, t) < 2) { if (t.memo && !L.memo) L.memo = t.memo; continue; } S.push({ ...t, v: vec(t.la, t.ln) }); }
     const seen = {}, legs = [];
-    for (let i = 1; i < S.length; i++) { const a = S[i - 1], b = S[i], w = angle(a.v, b.v), k = [a.n, b.n].sort().join('|'), r = seen[k] = (seen[k] || 0) + 1, air = (b.m || 'plane') === 'plane';
+    for (let i = 1; i < S.length; i++) { const a = S[i - 1], b = S[i], w = angle(a.v, b.v), k = [a.n, b.n].sort().join('|'), gap = !!b.j, r = gap ? 1 : seen[k] = (seen[k] || 0) + 1, air = (b.m || 'plane') === 'plane';
       const peak = air ? Math.min(.24, w * .13) * (1 + .16 * (r - 1)) : .0015, side = unit(cross(a.v, b.v).map((v, j) => v + (j === 2 ? 1e-9 : 0))), off = (r - 1) * Math.min(.012, w * .05);
       const at = t => { const q = 4 * t * (1 - t); return mul(unit(add(slerp(a.v, b.v, t), mul(side, off * q))), 1 + peak * q); };
       const n = Math.ceil(clamp(w * 60, 16, 110)), pts = []; for (let j = 0; j <= n; j++) pts.push(at(j / n));
-      legs.push({ a, b, w, at, pts, air, km: Math.round(w * R), m: b.m || 'plane' }); }
+      legs.push({ a, b, w, at, pts, air, gap, km: gap ? 0 : Math.round(w * R), m: b.m || 'plane' }); }
     const uniq = []; for (const t of S) if (!uniq.some(u => u.n === t.n && u.cc === t.cc)) uniq.push(t);
-    return { S, legs, uniq, stats: { places: uniq.length, moves: legs.length, countries: new Set(S.map(t => t.cc)).size, km: legs.reduce((n, l) => n + l.km, 0) } };
+    return { S, legs, uniq, stats: { places: uniq.length, moves: legs.filter(l => !l.gap).length, countries: new Set(S.map(t => t.cc)).size, km: legs.reduce((n, l) => n + l.km, 0) } };
   }
   function line(x, cam, leg, upto = 1) {
+    if (leg.gap) return;
     const s = cam.W / 1080, n = leg.pts.length - 1, e = upto * n; x.beginPath(); let on = false;
     for (let i = 0; i <= Math.floor(e); i++) { const p = cam.see(leg.pts[i]); if (p) { on ? x.lineTo(...p) : x.moveTo(...p); on = true; } else on = false; }
     if (upto < 1) { const p = cam.see(leg.at(upto)); if (p) on ? x.lineTo(...p) : x.moveTo(...p); }
@@ -168,7 +169,7 @@ o=vec4(mix(bg+vec3(.18,.42,.85)*halo,k,a),1.);}`;
     const rt = route(stops), { S, legs, stats } = rt, name = o.country, hm = legs.map(l => clamp(l.w * 1.25, .14, 2));
     const hc = S.map((_, i) => clamp(Math.min(hm[i - 1] ?? 9, hm[i] ?? 9), .14, .55));
     let T = 0; const seg = [], put = (k, d, i) => { seg.push({ k, d, i, t: T }); T += d; }, sp = o.speed || 1;
-    const raw = legs.map(l => clamp(1 + l.w * 1.25, 1.15, 3.1)), stay = i => (S[i].memo ? 1.3 : .45) * sp, sum = legs.reduce((n, _, i) => n + raw[i] * sp + stay(i + 1), 0), fit = sum > 80 ? Math.max(.45, 80 / sum) : 1;
+    const raw = legs.map(l => clamp(1 + l.w * 1.25, 1.15, 3.1) * (l.gap ? .6 : 1)), stay = i => (S[i].memo ? 1.3 : .45) * sp, sum = legs.reduce((n, _, i) => n + raw[i] * sp + stay(i + 1), 0), fit = sum > 80 ? Math.max(.45, 80 / sum) : 1;
     put('intro', 2.4); if (S[0]?.memo) put('stay', 1.2 * sp, 0);
     legs.forEach((l, i) => { put('leg', raw[i] * sp * fit, i); put('stay', Math.max(.3, stay(i + 1) * (S[i + 1].memo ? 1 : fit)), i + 1); });
     put('outro', 6.5);
@@ -197,7 +198,7 @@ o=vec4(mix(bg+vec3(.18,.42,.85)*halo,k,a),1.);}`;
         const i = g.i, a = S[i], cam = camera(a.la, a.ln, HC(i), W, H); earth(x, cam); if (i && fresh(i)) country(x, cam, a.cc, 1);
         for (let j = 0; j < i; j++) line(x, cam, legs[j]); for (let j = 0; j < i; j++) dotAt(x, cam.see(mul(S[j].v, 1.001)), s);
         const q = cam.see(mul(a.v, 1.001)); dotAt(x, q, s); ring(x, q, s, clamp((t - g.t) / .9)); label(x, a, q, 1, s, tintOf(a)); if (fresh(i)) title(i, 1);
-        if (i) text(x, [md(a.d), '+' + nf(legs[i - 1].km) + ' km'].filter(Boolean).join('  ·  '), W / 2, H * .64, 32 * s, { w: 600 }); memo(i, sm(0, .15, p) * (i < S.length - 1 || 1)); return;
+        if (i) text(x, [md(a.d), legs[i - 1].gap ? '' : '+' + nf(legs[i - 1].km) + ' km'].filter(Boolean).join('  ·  '), W / 2, H * .64, 32 * s, { w: 600 }); memo(i, sm(0, .15, p) * (i < S.length - 1 || 1)); return;
       }
       const i = g.i, l = legs[i], e = p * p * p * (p * (p * 6 - 15) + 10), pos = l.at(e), [la, ln] = ll(unit(pos));
       const b = mix(Math.log(HC(i)), Math.log(hc[i + 1]), e), h = Math.exp(b + Math.max(0, Math.log(hm[i]) - b) * Math.pow(Math.sin(Math.PI * clamp(p)), 1.1)), cam = camera(la, ln, h, W, H);
@@ -207,11 +208,11 @@ o=vec4(mix(bg+vec3(.18,.42,.85)*halo,k,a),1.);}`;
       const A = cam.see(mul(l.a.v, 1.001)), B = cam.see(mul(l.b.v, 1.001)); dotAt(x, B, s, sm(.45, .6, p));
       label(x, l.a, A, 1 - sm(.3, .55, p), s, tintOf(l.a)); label(x, l.b, B, sm(.5, .72, p), s, tintOf(l.b));
       const P = cam.see(pos), P2 = cam.see(l.at(Math.min(1, e + .004))), P1 = cam.see(l.at(Math.max(0, e - .004)));
-      if (P && P1 && P2) { const r = Math.atan2(P2[1] - P1[1], P2[0] - P1[0]) + Math.PI / 2, z = 1.18 * s * sm(0, .1, p) * (1 - sm(.93, 1, p)), sh = l.air && cam.see(mul(unit(pos), 1.001));
+      if (P && P1 && P2 && !l.gap) { const r = Math.atan2(P2[1] - P1[1], P2[0] - P1[0]) + Math.PI / 2, z = 1.18 * s * sm(0, .1, p) * (1 - sm(.93, 1, p)), sh = l.air && cam.see(mul(unit(pos), 1.001));
         if (z > .01) { if (sh) { x.save(); x.translate(sh[0] + 6 * s, sh[1] + 10 * s); x.rotate(r); x.scale(z * .9, z * .9); x.globalAlpha = .28; x.fillStyle = '#000'; x.fill(new Path2D('M0-50L7-10L48 20L7 12L5 36L18 48L0 45L-18 48L-5 36L-7 12L-48 20L-7-10Z')); x.restore(); }
           x.save(); x.translate(...P); x.rotate(r); x.scale(z, z); (V[l.m] || V.plane)(x); x.restore(); } }
       const f0 = 1 - sm(.05, .25, p); if (fresh(i)) title(i, f0); memo(i, f0); if (fresh(i + 1)) title(i + 1, sm(.5, .6, p), sm(.5, .8, p));
-      text(x, '+' + nf(l.km * e) + ' km', W / 2, H * .64, 32 * s, { a: sm(.12, .25, p), w: 600 });
+      if (!l.gap) text(x, '+' + nf(l.km * e) + ' km', W / 2, H * .64, 32 * s, { a: sm(.12, .25, p), w: 600 });
     }
     return { draw, length: T, stats };
   }

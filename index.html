@@ -70,7 +70,8 @@ main{max-width:1120px;margin:auto;padding:env(safe-area-inset-top,0px) 16px calc
 </style>
 <div class="right">
 <dl class="stats" id="stats"></dl>
-<div class="empty" id="empty" hidden><h1 id="eh"></h1><p>출발한 도시부터 차례로 추가하면 위 지구본에 경로가 그려집니다. 지금 보이는 경로는 예시입니다.</p></div>
+<div class="empty" id="empty" hidden><h1 id="eh"></h1><p>출발 도시와 도착 도시를 고르면 위 지구본에 경로가 그려집니다. 지금 보이는 경로는 예시입니다.</p></div>
+<button class="alt" id="all" style="width:100%;margin-bottom:12px" hidden>내 여행 기록 모두 보기</button>
 <ol id="list"></ol>
 <button class="alt" id="home" hidden></button>
 <div class="bk"><button class="alt" id="bout">기록 백업</button><button class="alt" id="bin">백업 불러오기</button></div><input type="file" id="bf" accept=".json,application/json" hidden>
@@ -88,6 +89,9 @@ dialog form,dialog .in{padding:18px 16px calc(24px + env(safe-area-inset-bottom,
 dialog header{display:flex;justify-content:space-between;align-items:center}dialog h2{margin:0;font-size:20px}
 dialog label,dialog legend{font-size:14px;color:var(--mut);display:block;padding:0}
 dialog input{width:100%;height:50px;border-radius:12px;border:1px solid var(--ln);background:var(--bg);padding:0 14px;margin-top:4px;font-size:17px;-webkit-appearance:none;appearance:none;text-align:left}
+#od{display:flex;align-items:center;gap:8px}#od button{flex:1;text-align:left;background:var(--bg);border:2px solid var(--ln);border-radius:14px;padding:10px 12px;min-height:72px}
+#od button[aria-pressed=true]{border-color:var(--rt)}#od button:disabled{opacity:1;border-color:transparent}#od small{display:block;font-size:13px;color:var(--mut)}#od b{font-size:17px;line-height:1.3;overflow-wrap:anywhere}#od .no b{color:var(--mut);font-weight:500}#arr{flex:none;color:var(--rt)}
+#list li.g::before{display:none}#list li.g span{grid-column:2}
 #hits{display:grid;max-height:38dvh;overflow:auto}
 #hits button{text-align:left;padding:8px 4px;border-bottom:1px solid var(--ln)}#hits span{color:var(--mut);font-size:14px}
 #hits p{margin:6px 4px;color:var(--mut);font-size:15px}
@@ -104,18 +108,24 @@ summary{color:var(--mut);font-size:15px;min-height:44px;display:flex;align-items
 </style>
 <dialog id="dlg" aria-labelledby="dh"><form id="form" novalidate>
 <header><h2 id="dh">여행지 추가</h2><button type="button" data-x>닫기</button></header>
-<label id="ql">도시 검색<input id="q" type="search" placeholder="예: 교토, 스위스, Napa" autocomplete="off" enterkeyhint="search"></label>
-<div id="hits"></div>
+<div id="od"><button type="button" id="sf"><small>출발 도시</small><b></b></button><svg id="arr" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg><button type="button" id="st"><small>도착 도시</small><b></b></button></div>
+<div id="find"><label id="ql">도시 검색<input id="q" type="search" placeholder="예: 교토, 스위스, Napa" autocomplete="off" enterkeyhint="search"></label>
+<div id="hits"></div></div>
 <div id="rest" style="display:grid;gap:14px">
-<label>영상에 표시할 이름<input id="nm" maxlength="40" autocomplete="off"></label>
+<label>영상에 표시할 도착지 이름<input id="nm" maxlength="40" autocomplete="off"></label>
 <label>도착한 날<input id="dt" type="date"></label>
-<fieldset id="mf"><legend>여기까지 온 방법</legend><div class="mode" id="modes"></div></fieldset>
+<fieldset id="mf"><legend>이동 방법</legend><div class="mode" id="modes"></div></fieldset>
 <label>한 줄 메모 (선택, 영상에 자막으로 나옵니다)<input id="mm" maxlength="60" autocomplete="off"></label>
 <details><summary>위치 좌표 직접 고치기</summary><div class="two"><label>위도<input id="la" inputmode="text" autocomplete="off"></label><label>경도<input id="ln" inputmode="text" autocomplete="off"></label></div></details>
 </div>
 <p id="ferr" role="alert" hidden></p>
 <button class="go" id="save">저장</button><button type="button" id="del" hidden>이 여행지 삭제</button>
 </form></dialog>
+<style>#rl section{border-top:1px solid var(--ln);padding:14px 0 4px}#rl h3{margin:0;font-size:24px;line-height:1.2}#rl h3+p{margin:2px 0 8px;color:var(--mut);font-size:15px}
+#rl ul{list-style:none;margin:0;padding:0}#rl li{padding:9px 0;display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;font-size:16px}#rl time,#rl em{color:var(--mut);font-style:normal;font-size:14px;line-height:24px;white-space:nowrap}#rl q{quotes:none;display:block;color:#cfd6dd;font-size:15px}
+#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);font-weight:700;border-radius:24px;padding:10px 20px;z-index:9;white-space:nowrap}</style>
+<div id="toast" role="status" hidden></div>
+<dialog id="rec" aria-labelledby="rh"><div class="in"><header><h2 id="rh">내 여행 기록</h2><button type="button" id="rx">닫기</button></header><div id="rl"></div><button class="alt" id="csv">엑셀용 파일(CSV)로 저장</button><p id="rm" role="status" style="margin:0;color:var(--mut);font-size:15px" hidden></p></div></dialog>
 <dialog id="out" aria-labelledby="oh"><div class="in">
 <header><h2 id="oh">영상 만드는 중</h2><button type="button" id="ox">취소</button></header>
 <div id="prog"><i></i></div><p id="ot" style="margin:0;color:#cfd6dd"></p>

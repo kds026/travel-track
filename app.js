@@ -18,7 +18,7 @@ const reel = () => { const s = shown(); return s.length ? s : DEMO; };
 function size() { if (busy) return; const r = +$('ratio').value, w = Math.min($('cv').parentNode.clientWidth, innerHeight * .68 / r), px = Math.min(1080, Math.round(w * Math.min(devicePixelRatio || 1, 3) / 2) * 2); cv.style.width = w + 'px'; cv.style.height = w * r + 'px'; const h = Math.round(px * r / 2) * 2; if (cv.width !== px || cv.height !== h) { cv.width = px; cv.height = h; } dirty = true; }
 const rs = new ResizeObserver(size); rs.observe(cv.parentNode); addEventListener('resize', size);
 function frame(t) {
-  requestAnimationFrame(frame); if (busy || document.hidden || $('dlg').open || $('out').open) { last = t; return; }
+  requestAnimationFrame(frame); if (busy || document.hidden || $('dlg').open || $('out').open || $('rec').open) { last = t; return; }
   if (film) { const s = (t - t0) / 1000; if (s >= film.length) stop(); else film.draw(cx, s); last = t; return; }
   if (!idle || (!spin && !dirty && !drag) || t - last < 30) return; if (spin && !drag) lng += Math.min(60, t - last) * .006; last = t; dirty = false; idle.draw(cx, lat, lng);
 }
@@ -34,10 +34,10 @@ function paint(reset) {
   $('years').innerHTML = Y.map(y => `<button data-y="${esc(y)}" aria-pressed="${y === year}">${esc(y)}</button>`).join('') + (Y.length > 1 ? `<button data-y="all" aria-pressed="${year === 'all'}">전체</button>` : '') + `<select id="other" aria-label="다른 연도 열기"><option value="">다른 연도</option>${Array.from({ length: Z - 1969 }, (_, i) => Z - i).filter(y => !Y.includes(String(y))).map(y => `<option>${y}</option>`).join('')}</select>`;
   const L = shown(), none = !L.length, r = Globe.route(none ? [] : L).stats;
   $('empty').hidden = !live || !none; $('eh').textContent = year === 'all' ? '첫 여행을 기록해 보세요' : `${year}년 첫 여행을 기록해 보세요`;
-  $('cap').textContent = live && none ? '예시 경로' : ''; $('stats').hidden = none; $('make').disabled = !live || L.length < 2;
+  $('cap').textContent = live && none ? '예시 경로' : ''; $('stats').hidden = none; $('all').hidden = !all.length; $('make').disabled = !live || L.length < 2;
   $('stats').innerHTML = [['장소', r.places], ['이동', r.moves], ['국가', r.countries], ['km', r.km]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v.toLocaleString('ko-KR')}</dd></div>`).join('');
   $('list').innerHTML = L.map((s, i) => { const p = L[i - 1], n = L[i + 1], up = p && p.d === s.d, dn = n && n.d === s.d, k = p && Globe.km(p, s);
-    return (k ? `<li class="l">${ico(s.m)}<span>${(MODES[s.m] || MODES.plane)[0]} · ${k.toLocaleString('ko-KR')} km</span></li>` : '') + `<li class="s"><span class="dot"></span><button class="p" data-e="${esc(s.id)}"><b>${Globe.flag(s.cc)} ${esc(s.n)}</b> <i>${esc(cname(s.cc))}</i><br><time>${+s.d.slice(5, 7)}월 ${+s.d.slice(8)}일${year === 'all' ? ` (${esc(s.d.slice(0, 4))})` : ''}</time>${s.memo ? `<span class="memo">${esc(s.memo)}</span>` : ''}</button><span class="mv">${up ? `<button data-u="${esc(s.id)}" aria-label="${esc(s.n)} 앞으로">↑</button>` : ''}${dn ? `<button data-n="${esc(s.id)}" aria-label="${esc(s.n)} 뒤로">↓</button>` : ''}</span></li>`; }).join('');
+    return (k && s.j ? '<li class="l g"><span>여기서 새로 출발</span></li>' : k ? `<li class="l">${ico(s.m)}<span>${(MODES[s.m] || MODES.plane)[0]} · ${k.toLocaleString('ko-KR')} km</span></li>` : '') + `<li class="s"><span class="dot"></span><button class="p" data-e="${esc(s.id)}"><b>${Globe.flag(s.cc)} ${esc(s.n)}</b> <i>${esc(cname(s.cc))}</i><br><time>${+s.d.slice(5, 7)}월 ${+s.d.slice(8)}일${year === 'all' ? ` (${esc(s.d.slice(0, 4))})` : ''}</time>${s.memo ? `<span class="memo">${esc(s.memo)}</span>` : ''}</button><span class="mv">${up ? `<button data-u="${esc(s.id)}" aria-label="${esc(s.n)} 앞으로">↑</button>` : ''}${dn ? `<button data-n="${esc(s.id)}" aria-label="${esc(s.n)} 뒤로">↓</button>` : ''}</span></li>`; }).join('');
   const a = L[0], z = L[L.length - 1]; $('home').hidden = !(year !== 'all' && L.length > 1 && Globe.km(a, z) > 5); if (a) $('home').textContent = `${a.n}(으)로 돌아오기 추가`;
   const lg = lng; idle = Globe.idle(reel()); if (reset) { lat = idle.lat; lng = idle.lng; } else lng = lg; dirty = true; if (reset) stop();
 }
@@ -45,14 +45,15 @@ const go = y => { year = y; paint(true); };
 $('years').onclick = e => { const y = e.target.closest('[data-y]')?.dataset.y; if (y) go(y); };
 $('years').onchange = e => { if (e.target.value) { extra.push(e.target.value); go(e.target.value); } };
 $('list').onclick = e => { const b = e.target.closest('button'); if (!b) return; const { e: id, u, n } = b.dataset; if (id) return open(all.find(s => s.id === id));
-  const L = shown(), i = L.findIndex(s => s.id === (u || n)), A = L[i], B = L[i + (u ? -1 : 1)]; if (!A || !B) return; let [p, q] = [A.o, B.o]; if (p === q) q += u ? -1 : 1; put({ ...A, o: q }); put({ ...B, o: p }); paint(); };
+  const L = shown(), i = L.findIndex(s => s.id === (u || n)), A = L[i], B = L[i + (u ? -1 : 1)]; if (!A || !B) return; let [p, q] = [A.o, B.o]; if (p === q) q += u ? -1 : 1; put({ ...A, o: q, j: !!B.j }); put({ ...B, o: p, j: !!A.j }); paint(); };
 $('home').onclick = () => { const L = shown(), a = L[0], z = L[L.length - 1]; open(null, { n: a.n, cc: a.cc, la: a.la, ln: a.ln, d: z.d, m: 'plane' }); };
 
 // ---------- 저장
 const strip = ({ id, ...r }) => r;
-function put(s) { all = all.filter(x => x.id !== s.id).concat(s); return db ? db.doc('stops/' + s.id).set(strip(s)).catch(fail) : local(); }
+function put(s) { all = all.filter(x => x.id !== s.id).concat(s); return db ? db.doc('stops/' + s.id).set(strip(s)).catch(e => { fail(e); return false; }) : local(); }
+let tt; function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; }, 2200); }
 function drop(id) { all = all.filter(x => x.id !== id); return db ? db.doc('stops/' + id).delete().catch(fail) : local(); }
-function local() { if (!mem.set('trip-stops', JSON.stringify(all))) fail(); }
+function local() { if (!mem.set('trip-stops', JSON.stringify(all))) { fail(); toast('저장하지 못했습니다'); return false; } return true; }
 function fail() { msg('저장하지 못했습니다. 아이폰 저장 공간을 확인해 주세요.'); }
 const good = s => s && typeof s.d === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.d) && Number.isFinite(s.la) && Number.isFinite(s.ln) && s.n;
 async function connect() {
@@ -62,6 +63,24 @@ async function connect() {
   if (!db) { let L = []; try { L = JSON.parse(mem.get('trip-stops')) || []; } catch { } return on(L); }
   db.collection('stops').onSnapshot(q => { if (!q.docs.length && q.metadata?.fromCache) return; on(q.docs.map(d => ({ ...d.data(), id: d.id }))); }, () => { clearTimeout(slow); msg('기록을 불러오지 못했습니다. 페이지를 새로 열어 주세요.'); });
 }
+
+// ---------- 기록 모두 보기
+function trips() { // 연도별 이동 목록. 첫 도시와 새 출발지는 이동이 아니다.
+  const Y = {}; for (const s of [...all].sort(bySeq)) (Y[s.d.slice(0, 4)] ||= []).push(s);
+  return Object.entries(Y).sort((a, b) => b[0] - a[0]).map(([y, L]) => { const T = []; L.forEach((s, i) => { const p = L[i - 1], k = p && !s.j ? Globe.km(p, s) : 0; if (k) T.push({ d: s.d, a: p, b: s, m: MODES[s.m] ? s.m : 'plane', k, memo: s.memo }); else if (s.memo || (!L[i + 1] || L[i + 1].j)) T.push({ d: s.d, b: s, k: 0, memo: s.memo }); }); return { y, T }; });
+}
+const n0 = v => v.toLocaleString('ko-KR');
+$('all').onclick = () => {
+  $('rl').innerHTML = trips().map(({ y, T }) => { const F = T.filter(t => t.k && t.m === 'plane'), sum = L => L.reduce((n, t) => n + t.k, 0), M = T.filter(t => t.k); return `<section><h3>${esc(y)}년</h3><p>비행 ${F.length}회 ${n0(sum(F))} km${M.length > F.length ? ` · 전체 이동 ${M.length}회 ${n0(sum(M))} km` : ''}</p><ul>${T.map(t => `<li><time>${+t.d.slice(5, 7)}월 ${+t.d.slice(8)}일</time><span>${t.a ? esc(t.a.n) + ' → ' : ''}${Globe.flag(t.b.cc)} ${esc(t.b.n)}${t.memo ? `<q>${esc(t.memo)}</q>` : ''}</span><em>${t.k ? `${MODES[t.m][0]} ${n0(t.k)} km` : ''}</em></li>`).join('')}</ul></section>`; }).join('');
+  $('rm').hidden = true; $('rec').showModal();
+};
+$('rx').onclick = () => $('rec').close();
+$('csv').onclick = async () => {
+  const c = v => `"${String(v ?? '').replace(/"/g, '""')}"`, R = [['날짜', '출발 도시', '출발 국가', '도착 도시', '도착 국가', '이동 방법', '거리(km)', '메모']];
+  for (const { T } of trips().reverse()) for (const t of T) R.push([t.d, t.a?.n, t.a && cname(t.a.cc), t.b.n, cname(t.b.cc), t.k ? MODES[t.m][0] : '', t.k || '', t.memo]);
+  const say = t => { $('rm').textContent = t; $('rm').hidden = false; };
+  try { const d = await saver(); if (!d) return say('이 화면에서는 파일로 저장할 수 없습니다.'); await d.save({ filename: `여행기록-${now()}.csv`, data: new Blob(['\ufeff' + R.map(r => r.map(c).join(',')).join('\r\n')], { type: 'text/csv' }) }); say('파일을 넘겼습니다. “파일에 저장”을 고르면 나중에 열어 볼 수 있습니다.'); } catch (e) { if (e?.code !== 'declined') say('저장하지 못했습니다. 다시 눌러 주세요.'); }
+};
 
 // ---------- 입력
 $('modes').innerHTML = Object.entries(MODES).map(([k, v]) => `<label>${ico(k)}${v[0]}<input type="radio" name="m" id="m-${k}" value="${k}"></label>`).join('');
@@ -73,19 +92,29 @@ function search() {
   hit.sort((a, b) => a[0] - b[0]); list(hit.slice(0, 30).map(h => h[1]));
   if (!hit.length) $('hits').innerHTML = '<p>찾는 곳이 없습니다. 영어 이름으로 찾거나, 가까운 도시를 고른 뒤 표시 이름을 바꿔 주세요.</p>';
 }
-let pool = [];
+let pool = [], from = null, slot = 'to', auto = true;
+const upto = (d, y) => all.filter(s => s.d <= d && (!y || s.d.slice(0, 4) === d.slice(0, 4))).sort(bySeq).pop();
+const autoFrom = () => { if (!edit && auto) { const s = upto($('dt').value); from = s ? { n: s.n, cc: s.cc, la: s.la, ln: s.ln } : null; } };
+function slots() {
+  const lab = (b, c, none) => { b.lastChild.textContent = c ? `${Globe.flag(c.cc)} ${c.n}`.trim() : none; b.className = c ? '' : 'no'; };
+  lab($('sf'), from, '고르기'); lab($('st'), cur && { cc: cur.cc, n: $('nm').value }, '고르기');
+  $('sf').setAttribute('aria-pressed', slot === 'from'); $('st').setAttribute('aria-pressed', slot === 'to'); $('sf').disabled = !!edit;
+  $('find').hidden = !slot; $('ql').firstChild.data = slot === 'from' ? '출발 도시 검색' : '도착 도시 검색'; const ok = !!cur; $('rest').style.display = ok ? 'grid' : 'none'; $('save').hidden = !ok;
+}
+function seek(k) { slot = k; $('q').value = ''; slots(); recent(); $('q').focus(); }
+$('sf').onclick = () => seek('from'); $('st').onclick = () => seek('to'); $('nm').oninput = slots;
+$('dt').onchange = () => { autoFrom(); if (!edit && !from) slot = 'from'; slots(); };
 function list(L) { pool = L; $('hits').innerHTML = L.map((p, i) => `<button type="button" data-i="${i}">${Globe.flag(p.cc)} ${esc(p.n)} <span>${p.en && p.en !== p.n ? esc(p.en) + ', ' : ''}${esc(cname(p.cc))}</span></button>`).join(''); }
 function recent() { const L = []; for (const s of [...all].sort(bySeq).reverse()) if (!L.some(x => x.n === s.n)) L.push(s); list(L.slice(0, 5)); }
 $('q').oninput = search;
-$('hits').onclick = e => { const p = pool[e.target.closest('[data-i]')?.dataset.i]; if (p) { pick(p); } };
-function pick(p) { cur = { cc: p.cc }; $('nm').value = p.n; $('la').value = p.la; $('ln').value = p.ln; $('hits').innerHTML = ''; $('q').value = ''; $('q').blur(); $('rest').hidden = false; $('rest').style.display = 'grid'; $('save').hidden = false; $('ferr').hidden = true; $('dh').textContent = `${Globe.flag(p.cc)} ${p.n}`; }
+$('hits').onclick = e => { const p = pool[e.target.closest('[data-i]')?.dataset.i]; if (!p) return; if (slot === 'from') { from = { n: p.n, cc: p.cc, la: p.la, ln: p.ln }; auto = false; $('ferr').hidden = true; if (!cur) return seek('to'); slot = null; $('q').blur(); slots(); } else pick(p); };
+function pick(p) { cur = { cc: p.cc }; $('nm').value = p.n; $('la').value = p.la; $('ln').value = p.ln; $('hits').innerHTML = ''; $('q').value = ''; $('ferr').hidden = true; if (edit || from) { slot = null; $('q').blur(); slots(); } else seek('from'); }
 function open(s, d) {
   stop(); edit = s || null; cur = null; const L = shown(), z = L[L.length - 1], v = s || d, td = now();
-  $('dh').textContent = '여행지 추가'; $('ql').firstChild.data = s ? '다른 도시로 바꾸기' : L.length ? '다음 도시 검색' : '출발한 도시 검색'; $('q').value = ''; $('hits').innerHTML = '';
+  $('dh').textContent = s ? '여행지 수정' : '여행지 추가'; $('q').value = ''; $('nm').value = ''; $('hits').innerHTML = '';
   $('dt').value = v?.d || z?.d || (year === 'all' || year === td.slice(0, 4) ? td : year + '-01-01'); $('mm').value = v?.memo || ''; $('m-' + (MODES[v?.m] ? v.m : 'plane')).checked = true;
-  $('mf').hidden = s ? L[0]?.id === s.id : !L.length; $('del').hidden = !s; $('del').textContent = '이 여행지 삭제'; $('del').dataset.a = ''; $('ferr').hidden = true; $('dlg').querySelector('details').open = false;
-  if (v) pick(v); else { $('rest').style.display = 'none'; $('save').hidden = true; recent(); }
-  if (!$('dlg').open) $('dlg').showModal(); if (!v) $('q').focus();
+  const at = s ? L.findIndex(x => x.id === s.id) : -1, head = s && (at < 1 || s.j); $('mf').hidden = $('sf').hidden = $('arr').hidden = !!head; $('st').firstChild.textContent = head ? '출발 도시' : '도착 도시'; auto = true; from = s && at > 0 ? L[at - 1] : null; autoFrom(); $('del').hidden = !s; $('del').textContent = '이 여행지 삭제'; $('del').dataset.a = ''; $('ferr').hidden = true; $('dlg').querySelector('details').open = false;
+  if (!$('dlg').open) $('dlg').showModal(); if (v) pick(v); else seek(from ? 'to' : 'from');
 }
 $('add').onclick = () => open();
 for (const b of document.querySelectorAll('[data-x]')) b.onclick = () => $('dlg').close();
@@ -94,9 +123,12 @@ $('form').onsubmit = async e => {
   e.preventDefault(); const la = parseFloat($('la').value), ln = parseFloat($('ln').value), n = $('nm').value.trim(), d = $('dt').value, bad = t => { $('ferr').textContent = t; $('ferr').hidden = false; };
   if (!cur) return bad('도시를 먼저 골라 주세요.'); if (!n) return bad('표시할 이름을 적어 주세요.'); if (!/^\d{4}-\d\d-\d\d$/.test(d)) return bad('도착한 날을 골라 주세요.');
   if (!(Math.abs(la) <= 90 && Math.abs(ln) <= 180)) return bad('위도는 -90~90, 경도는 -180~180 사이여야 합니다.');
+  if (!edit && !from) { seek('from'); return bad('출발 도시를 골라 주세요.'); } if (!edit && Globe.km(from, { la, ln }) < 2) return bad('출발 도시와 도착 도시가 같습니다.');
+  // 직전 여행지에서 출발하지 않았으면 출발 도시를 새 시작점(j)으로 함께 저장한다.
+  if (!edit) { const p = upto(d, true); if (!p || Globe.km(p, from) >= 2) put({ id: Date.now().toString(36) + 'f' + Math.random().toString(36).slice(2, 7), ...from, d, o: Math.max(0, ...all.filter(s => s.d === d).map(s => s.o)) + 1, m: 'plane', memo: '', j: true }); }
   const o = edit && edit.d === d ? edit.o : Math.max(0, ...all.filter(s => s.d === d).map(s => s.o)) + 1;
-  const s = { id: edit?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7), n, cc: cur.cc, la, ln, d, o, m: document.querySelector('[name=m]:checked').value, memo: $('mm').value.trim() };
-  $('dlg').close(); msg(''); put(s); if (year !== 'all') year = d.slice(0, 4); paint(true);
+  const s = { id: edit?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7), n, cc: cur.cc, la, ln, d, o, m: document.querySelector('[name=m]:checked').value, memo: $('mm').value.trim(), j: !!edit?.j };
+  $('dlg').close(); msg(''); const done = put(s); if (year !== 'all') year = d.slice(0, 4); paint(true); if (await done !== false) toast('저장했습니다');
 };
 $('del').onclick = () => { const b = $('del'); if (!b.dataset.a) { b.dataset.a = 1; b.textContent = '한 번 더 누르면 삭제됩니다'; return; } drop(edit.id); $('dlg').close(); paint(true); };
 
@@ -138,6 +170,7 @@ $('bin').onclick = () => $('bf').click();
 $('bf').onchange = async () => { const f = $('bf').files[0]; $('bf').value = ''; if (!f) return; try { const L = JSON.parse(await f.text()).stops.filter(s => good(s) && s.id).map(s => ({ ...s, id: String(s.id), n: String(s.n), cc: String(s.cc || ''), o: +s.o || 0 })); if (!L.length) throw 0; const m = new Map(all.map(s => [s.id, s])); for (const s of L) m.set(s.id, s); all = [...m.values()]; local(); year = [...L].sort(bySeq).pop().d.slice(0, 4); paint(true); msg(`여행지 ${L.length}곳을 불러왔습니다.`); } catch { msg('이 앱의 백업 파일이 아닙니다.'); } };
 if (/iPhone|iPad/.test(navigator.userAgent) && !(navigator.standalone || matchMedia('(display-mode:standalone)').matches)) $('inst').hidden = false;
 navigator.storage?.persist?.().catch(() => { });
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!$('dlg').open && !$('out').open) location.reload(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 $('ox').onclick = () => $('out').close();
 $('out').onclose = () => { cancel = true; $('vid').pause(); };
