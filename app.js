@@ -9,7 +9,9 @@ const mem = { get(k) { try { return localStorage.getItem(k); } catch { return nu
 const msg = t => { $('msg').textContent = t || ''; };
 const cname = cc => C[cc]?.[0] || cc || '';
 const bySeq = (a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.o - b.o);
-const shown = () => all.filter(s => year === 'all' || s.d.slice(0, 4) === year).sort(bySeq);
+// 해를 넘겨 이어진 이동이면 지난해 마지막 도시를 앞에 붙여 구간이 끊기지 않게 한다.
+const shown = () => { const G = [...all].sort(bySeq); if (year === 'all') return G; const i = G.findIndex(s => s.d.slice(0, 4) === year), L = G.filter(s => s.d.slice(0, 4) === year), p = G[i - 1]; return i > 0 && !L[0].j && Globe.km(p, L[0]) >= 2 ? [p, ...L] : L; };
+const head = L => L.find(s => year === 'all' || s.d.slice(0, 4) === year);
 const title = () => year === 'all' ? '나의 여행기록' : year;
 
 // ---------- 화면
@@ -38,7 +40,7 @@ function paint(reset) {
   $('stats').innerHTML = [['장소', r.places], ['이동', r.moves], ['국가', r.countries], ['km', r.km]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v.toLocaleString('ko-KR')}</dd></div>`).join('');
   $('list').innerHTML = L.map((s, i) => { const p = L[i - 1], n = L[i + 1], up = p && p.d === s.d, dn = n && n.d === s.d, k = p && Globe.km(p, s);
     return (k && s.j ? '<li class="l g"><span>여기서 새로 출발</span></li>' : k ? `<li class="l">${ico(s.m)}<span>${(MODES[s.m] || MODES.plane)[0]} · ${k.toLocaleString('ko-KR')} km</span></li>` : '') + `<li class="s"><span class="dot"></span><button class="p" data-e="${esc(s.id)}"><b>${Globe.flag(s.cc)} ${esc(s.n)}</b> <i>${esc(cname(s.cc))}</i><br><time>${+s.d.slice(5, 7)}월 ${+s.d.slice(8)}일${year === 'all' ? ` (${esc(s.d.slice(0, 4))})` : ''}</time>${s.memo ? `<span class="memo">${esc(s.memo)}</span>` : ''}</button><span class="mv">${up ? `<button data-u="${esc(s.id)}" aria-label="${esc(s.n)} 앞으로">↑</button>` : ''}${dn ? `<button data-n="${esc(s.id)}" aria-label="${esc(s.n)} 뒤로">↓</button>` : ''}</span></li>`; }).join('');
-  const a = L[0], z = L[L.length - 1]; $('home').hidden = !(year !== 'all' && L.length > 1 && Globe.km(a, z) > 5); if (a) $('home').textContent = `${a.n}(으)로 돌아오기 추가`;
+  const a = head(L), z = L[L.length - 1]; $('home').hidden = !(year !== 'all' && L.length > 1 && Globe.km(a, z) > 5); if (a) $('home').textContent = `${a.n}(으)로 돌아오기 추가`;
   const lg = lng; idle = Globe.idle(reel()); if (reset) { lat = idle.lat; lng = idle.lng; } else lng = lg; dirty = true; if (reset) stop();
 }
 const go = y => { year = y; paint(true); };
@@ -46,7 +48,7 @@ $('years').onclick = e => { const y = e.target.closest('[data-y]')?.dataset.y; i
 $('years').onchange = e => { if (e.target.value) { extra.push(e.target.value); go(e.target.value); } };
 $('list').onclick = e => { const b = e.target.closest('button'); if (!b) return; const { e: id, u, n } = b.dataset; if (id) return open(all.find(s => s.id === id));
   const L = shown(), i = L.findIndex(s => s.id === (u || n)), A = L[i], B = L[i + (u ? -1 : 1)]; if (!A || !B) return; let [p, q] = [A.o, B.o]; if (p === q) q += u ? -1 : 1; put({ ...A, o: q, j: !!B.j }); put({ ...B, o: p, j: !!A.j }); paint(); };
-$('home').onclick = () => { const L = shown(), a = L[0], z = L[L.length - 1]; open(null, { n: a.n, cc: a.cc, la: a.la, ln: a.ln, d: z.d, m: 'plane' }); };
+$('home').onclick = () => { const L = shown(), a = head(L), z = L[L.length - 1]; open(null, { n: a.n, cc: a.cc, la: a.la, ln: a.ln, d: z.d, m: 'plane' }); };
 
 // ---------- 저장
 const strip = ({ id, ...r }) => r;
@@ -66,8 +68,8 @@ async function connect() {
 
 // ---------- 기록 모두 보기
 function trips() { // 연도별 이동 목록. 첫 도시와 새 출발지는 이동이 아니다.
-  const Y = {}; for (const s of [...all].sort(bySeq)) (Y[s.d.slice(0, 4)] ||= []).push(s);
-  return Object.entries(Y).sort((a, b) => b[0] - a[0]).map(([y, L]) => { const T = []; L.forEach((s, i) => { const p = L[i - 1], k = p && !s.j ? Globe.km(p, s) : 0; if (k) T.push({ d: s.d, a: p, b: s, m: MODES[s.m] ? s.m : 'plane', k, memo: s.memo }); else if (s.memo || (!L[i + 1] || L[i + 1].j)) T.push({ d: s.d, b: s, k: 0, memo: s.memo }); }); return { y, T }; });
+  const Y = {}, L = [...all].sort(bySeq); L.forEach((s, i) => { const T = Y[s.d.slice(0, 4)] ||= [], p = L[i - 1], k = p && !s.j ? Globe.km(p, s) : 0; if (k) T.push({ d: s.d, a: p, b: s, m: MODES[s.m] ? s.m : 'plane', k, memo: s.memo }); else if (s.memo || (!L[i + 1] || L[i + 1].j)) T.push({ d: s.d, b: s, k: 0, memo: s.memo }); });
+  return Object.entries(Y).filter(e => e[1].length).sort((a, b) => b[0] - a[0]).map(([y, T]) => ({ y, T }));
 }
 const n0 = v => v.toLocaleString('ko-KR');
 $('all').onclick = () => {
@@ -95,7 +97,14 @@ function search() {
 let pool = [], from = null, slot = 'to', auto = true;
 const upto = (d, y) => all.filter(s => s.d <= d && (!y || s.d.slice(0, 4) === d.slice(0, 4))).sort(bySeq).pop();
 const autoFrom = () => { if (!edit && auto) { const s = upto($('dt').value); from = s ? { n: s.n, cc: s.cc, la: s.la, ln: s.ln } : null; } };
+// 돌아갈 도시: 이어진 여행의 첫 출발지
+function homeOf() {
+  if (!cur || (!edit && !from)) return null; const G = [...all].sort(bySeq), id = edit ? edit.id : upto($('dt').value)?.id; let i = G.findIndex(s => s.id === id);
+  let h; if (!edit && (i < 0 || Globe.km(G[i], from) >= 2)) h = from; else { const n = G[i + 1]; let k = i; while (k > 0 && !G[k].j) k--; h = G[k]; if (edit && n && !n.j && Globe.km(n, h) < 2) return null; }
+  const la = parseFloat($('la').value), ln = parseFloat($('ln').value); return Globe.km(h, { la, ln }) < 2 ? null : { n: h.n, cc: h.cc, la: h.la, ln: h.ln };
+}
 function slots() {
+  const hm = homeOf(); $('bl').hidden = !hm; if (hm) $('bl').firstChild.textContent = `돌아온 날 (${hm.n} 도착, 아직이면 비워 두세요)`; $('bt').min = $('dt').value;
   const lab = (b, c, none) => { b.lastChild.textContent = c ? `${Globe.flag(c.cc)} ${c.n}`.trim() : none; b.className = c ? '' : 'no'; };
   lab($('sf'), from, '고르기'); lab($('st'), cur && { cc: cur.cc, n: $('nm').value }, '고르기');
   $('sf').setAttribute('aria-pressed', slot === 'from'); $('st').setAttribute('aria-pressed', slot === 'to'); $('sf').disabled = !!edit;
@@ -111,9 +120,9 @@ $('hits').onclick = e => { const p = pool[e.target.closest('[data-i]')?.dataset.
 function pick(p) { cur = { cc: p.cc }; $('nm').value = p.n; $('la').value = p.la; $('ln').value = p.ln; $('hits').innerHTML = ''; $('q').value = ''; $('ferr').hidden = true; if (edit || from) { slot = null; $('q').blur(); slots(); } else seek('from'); }
 function open(s, d) {
   stop(); edit = s || null; cur = null; const L = shown(), z = L[L.length - 1], v = s || d, td = now();
-  $('dh').textContent = s ? '여행지 수정' : '여행지 추가'; $('q').value = ''; $('nm').value = ''; $('hits').innerHTML = '';
+  $('dh').textContent = s ? '여행지 수정' : '여행지 추가'; $('q').value = ''; $('nm').value = ''; $('bt').value = ''; $('hits').innerHTML = '';
   $('dt').value = v?.d || z?.d || (year === 'all' || year === td.slice(0, 4) ? td : year + '-01-01'); $('mm').value = v?.memo || ''; $('m-' + (MODES[v?.m] ? v.m : 'plane')).checked = true;
-  const at = s ? L.findIndex(x => x.id === s.id) : -1, head = s && (at < 1 || s.j); $('mf').hidden = $('sf').hidden = $('arr').hidden = !!head; $('st').firstChild.textContent = head ? '출발 도시' : '도착 도시'; auto = true; from = s && at > 0 ? L[at - 1] : null; autoFrom(); $('del').hidden = !s; $('del').textContent = '이 여행지 삭제'; $('del').dataset.a = ''; $('ferr').hidden = true; $('dlg').querySelector('details').open = false;
+  const at = s ? L.findIndex(x => x.id === s.id) : -1, start = s && (at < 1 || s.j); $('mf').hidden = $('sf').hidden = $('arr').hidden = !!start; $('st').firstChild.textContent = start ? '출발 도시' : '도착 도시'; auto = true; from = s && at > 0 ? L[at - 1] : null; autoFrom(); $('del').hidden = !s; $('del').textContent = '이 여행지 삭제'; $('del').dataset.a = ''; $('ferr').hidden = true; $('dlg').querySelector('details').open = false;
   if (!$('dlg').open) $('dlg').showModal(); if (v) pick(v); else seek(from ? 'to' : 'from');
 }
 $('add').onclick = () => open();
@@ -124,11 +133,12 @@ $('form').onsubmit = async e => {
   if (!cur) return bad('도시를 먼저 골라 주세요.'); if (!n) return bad('표시할 이름을 적어 주세요.'); if (!/^\d{4}-\d\d-\d\d$/.test(d)) return bad('도착한 날을 골라 주세요.');
   if (!(Math.abs(la) <= 90 && Math.abs(ln) <= 180)) return bad('위도는 -90~90, 경도는 -180~180 사이여야 합니다.');
   if (!edit && !from) { seek('from'); return bad('출발 도시를 골라 주세요.'); } if (!edit && Globe.km(from, { la, ln }) < 2) return bad('출발 도시와 도착 도시가 같습니다.');
+  const hm = homeOf(), bd = hm ? $('bt').value : ''; if (bd && bd < d) return bad('돌아온 날이 도착한 날보다 빠릅니다.');
   // 직전 여행지에서 출발하지 않았으면 출발 도시를 새 시작점(j)으로 함께 저장한다.
   if (!edit) { const p = upto(d, true); if (!p || Globe.km(p, from) >= 2) put({ id: Date.now().toString(36) + 'f' + Math.random().toString(36).slice(2, 7), ...from, d, o: Math.max(0, ...all.filter(s => s.d === d).map(s => s.o)) + 1, m: 'plane', memo: '', j: true }); }
   const o = edit && edit.d === d ? edit.o : Math.max(0, ...all.filter(s => s.d === d).map(s => s.o)) + 1;
   const s = { id: edit?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7), n, cc: cur.cc, la, ln, d, o, m: document.querySelector('[name=m]:checked').value, memo: $('mm').value.trim(), j: !!edit?.j };
-  $('dlg').close(); msg(''); const done = put(s); if (year !== 'all') year = d.slice(0, 4); paint(true); if (await done !== false) toast('저장했습니다');
+  $('dlg').close(); msg(''); const done = put(s); if (bd) put({ id: Date.now().toString(36) + 'b' + Math.random().toString(36).slice(2, 7), ...hm, d: bd, o: Math.max(0, ...all.filter(x => x.d === bd).map(x => x.o)) + 1, m: s.m, memo: '', j: false }); if (year !== 'all') year = d.slice(0, 4); paint(true); if (await done !== false) toast('저장했습니다');
 };
 $('del').onclick = () => { const b = $('del'); if (!b.dataset.a) { b.dataset.a = 1; b.textContent = '한 번 더 누르면 삭제됩니다'; return; } drop(edit.id); $('dlg').close(); paint(true); };
 
